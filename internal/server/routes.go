@@ -14,7 +14,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PUT /v1/users/verify", s.users.Verify)
 	mux.HandleFunc("POST /v1/users/login", s.users.Login)
 
-	mux.HandleFunc("GET /v1/appointments/{id}", s.requireAuthentication(s.appHandler.Show))
+	mux.HandleFunc("GET /v1/appointments/{id}", s.requireVerification(s.appHandler.Show))
 
 	mux.HandleFunc("GET /v1/appointments", s.requireVerification(s.appHandler.List))
 

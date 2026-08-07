@@ -106,11 +106,12 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 			user.Version = existing.Version
 
 			if err = h.store.Update(r.Context(), &user); err != nil {
-				if !errors.Is(err, ErrEditConflict) {
+				switch {
+				case errors.Is(err, ErrEditConflict):
+					jsonutil.EditConflictResponse(w)
+				default:
 					jsonutil.ServerErrorResponse(w, r, err, h.logger)
-					return
 				}
-				h.acceptedResponse(w, r)
 				return
 			}
 
@@ -125,7 +126,42 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.sendVerificationCode(user)
+	h.acceptedResponse(w, r)
+}
 
+func (h *Handler) VerificationResend(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Email string `json:"email"`
+	}
+
+	err := jsonutil.ReadJSON(w, r, &input)
+	if err != nil {
+		jsonutil.BadRequestResponse(w, err)
+		return
+	}
+
+	u, err := h.store.GetByEmail(r.Context(), input.Email)
+	if err != nil {
+		if !errors.Is(err, ErrUserNotFound) {
+			jsonutil.ServerErrorResponse(w, r, err, h.logger)
+			return
+		}
+		h.acceptedResponse(w, r)
+		return
+	}
+
+	if u.Verified {
+		h.sendExistingAccount(*u)
+		h.acceptedResponse(w, r)
+		return
+	}
+
+	if err = h.token.DeleteVerificationsByUserID(r.Context(), u.ID); err != nil {
+		jsonutil.ServerErrorResponse(w, r, err, h.logger)
+		return
+	}
+
+	h.sendVerificationCode(*u)
 	h.acceptedResponse(w, r)
 }
 
@@ -248,6 +284,11 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !match {
+		jsonutil.InvalidCredentialsResponse(w)
+		return
+	}
+
+	if !user.Verified {
 		jsonutil.InvalidCredentialsResponse(w)
 		return
 	}
