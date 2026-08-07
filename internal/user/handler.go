@@ -98,13 +98,26 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 			}
 			if existing.Verified {
 				h.sendExistingAccount(*existing)
-				err = jsonutil.WriteJSON(w, http.StatusAccepted, jsonutil.Envelope{"message": "check your email to complete registration"}, nil)
-				if err != nil {
-					jsonutil.ServerErrorResponse(w, r, err, h.logger)
-				}
+				h.acceptedResponse(w, r)
 				return
 			}
-			user = *existing
+
+			user.ID = existing.ID
+			user.Version = existing.Version
+
+			if err = h.store.Update(r.Context(), &user); err != nil {
+				if !errors.Is(err, ErrEditConflict) {
+					jsonutil.ServerErrorResponse(w, r, err, h.logger)
+					return
+				}
+				h.acceptedResponse(w, r)
+				return
+			}
+
+			if err = h.token.DeleteVerificationsByUserID(r.Context(), user.ID); err != nil {
+				jsonutil.ServerErrorResponse(w, r, err, h.logger)
+				return
+			}
 		default:
 			jsonutil.ServerErrorResponse(w, r, err, h.logger)
 			return
@@ -113,7 +126,11 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	h.sendVerificationCode(user)
 
-	err = jsonutil.WriteJSON(w, http.StatusAccepted, jsonutil.Envelope{"message": "check your email to complete registration"}, nil)
+	h.acceptedResponse(w, r)
+}
+
+func (h *Handler) acceptedResponse(w http.ResponseWriter, r *http.Request) {
+	err := jsonutil.WriteJSON(w, http.StatusAccepted, jsonutil.Envelope{"message": "check your email to complete registration"}, nil)
 	if err != nil {
 		jsonutil.ServerErrorResponse(w, r, err, h.logger)
 	}

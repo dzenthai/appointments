@@ -61,5 +61,7 @@ func Load() Config {
 	flag.IntVar(&cfg.RateLimiter.Burst, "rate-limiter-burst", env.GetInt("LIMITER_BURST", 4), "count number of max burst")
 	flag.Parse()
 
+	return err
+
 	return cfg
 }
